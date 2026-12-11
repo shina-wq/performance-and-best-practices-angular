@@ -14,11 +14,9 @@
             (change)="toggle.emit(todo.id)"
             class="form-checkbox mr-4"
           />
-          <span
-            class="text-gray-700"
-            [class.line-through]="todo.completed"
-            [innerHTML]="todo.description"
-          ></span>
+          <span class="text-gray-700" [class.line-through]="todo.completed">
+            {{ todo.description }}
+          </span>
         </label>
         <button
           type="button"

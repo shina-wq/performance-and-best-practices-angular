@@ -1,6 +1,6 @@
 <main class="max-w-xl mx-auto p-4 bg-gray-50 min-h-screen">
   <header class="text-center mb-8">
-    <h1 class="text-3xl font-extrabold text-gray-800" [innerHTML]="welcomeMessage"></h1>
+    <h1 class="text-3xl font-extrabold text-indigo-600" [innerHTML]="welcomeMessage$ | async"></h1>
     <p class="text-gray-600 mt-1">A legacy app built for refactoring practice</p>
   </header>
 
