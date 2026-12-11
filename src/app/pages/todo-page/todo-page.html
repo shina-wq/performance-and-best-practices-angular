@@ -1,0 +1,19 @@
+<app-todo-input (add)="todoService.add($event)" />
+
+<app-todo-stats [stats]="todoService.stats()" [progress]="todoService.progress()" />
+
+<app-todo-list
+  heading="Active"
+  emptyMessage="All caught up!"
+  [todos]="todoService.activeTodos()"
+  (toggle)="todoService.toggle($event)"
+  (remove)="todoService.remove($event)"
+/>
+
+<app-todo-list
+  heading="Completed"
+  emptyMessage="No completed tasks yet."
+  [todos]="todoService.completedTodos()"
+  (toggle)="todoService.toggle($event)"
+  (remove)="todoService.remove($event)"
+/>
