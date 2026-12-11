@@ -13,58 +13,78 @@ npm test         # unit tests
 npm run analyze  # production build with source maps + source-map-explorer treemap
 ```
 
+## Architecture
+
+```
+src/app/
+├── app.ts / app.html            Shell: header (welcome message) + <router-outlet>
+├── app.routes.ts                Lazy route: '' → TodoPage (loadComponent)
+├── models/todo.model.ts         Todo, TodoStats (readonly, typed)
+├── services/
+│   ├── todo.service.ts          Signal state, computed stats/progress, immutable updates
+│   └── welcome.service.ts       Simulated API, cached with shareReplay(1), sanitized
+├── pages/todo-page/             Smart page: connects TodoService to the components
+└── components/                  Dumb, OnPush, input()/output() only
+    ├── todo-input/              Form + label, emits the new task text
+    ├── todo-stats/              Counts and an accessible progress bar
+    └── todo-list/               @for (…; track todo.id), used for Active and Completed
+```
+
+Data flows down through inputs and events flow up through outputs. Only `TodoPage` talks to
+the service, so the components stay reusable and easy to test.
+
+## What changed
+
+| Lab task                  | Before                                               | After                                                                 |
+| ------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------- |
+| Change detection          | Default strategy, one big component                  | `OnPush` on every component                                           |
+| List rendering            | `*ngFor` without `trackBy`, `*ngIf` filter in loop   | `@for (…; track todo.id)` over pre-filtered `computed()` lists         |
+| State                     | Mutable `any[]`, `push`, in-place flips              | `signal()` + `update()` with new arrays/objects, typed `readonly` model |
+| Derived values            | `getStats()` in template, 10k-iteration loop         | `computed()` stats and progress, recalculated only when todos change  |
+| RxJS                      | Manual `subscribe` / `unsubscribe` in lifecycle hooks | `async` pipe, no lifecycle hooks                                       |
+| API caching               | Request runs on every subscribe                      | `defer()` + `shareReplay(1)`: runs once                               |
+| Security                  | `bypassSecurityTrustHtml`, `[innerHTML]` for input   | `DomSanitizer.sanitize()` for the welcome HTML, `{{ }}` for task text |
+| Modularity                | One file: UI, state, data, logic                     | Model, 2 services, page, 3 reusable components                        |
+| Lazy loading              | None                                                 | Todo page loads through `loadComponent`                               |
+| Style guide / a11y        | Inline template and styles, no labels or roles       | Separate files, `inject()`, labels, roles, focus styles               |
+
 ## Performance report
 
-### Baseline (legacy app)
+### Change detection: before vs after
 
-**Bundle size** (`ng build`, production):
+Same interactions on the dev server. Before: `getStats()` calls counted. After: component
+template updates counted with Angular's dev-mode profiler hook (`ng.ɵsetProfiler`).
 
-| Chunk     | Raw       | Transfer |
-| --------- | --------- | -------- |
-| main      | 247.10 kB | 66.45 kB |
-| polyfills | 34.59 kB  | 11.33 kB |
-| styles    | 12.76 kB  | 2.85 kB  |
-| **Total** | **294.45 kB** | **80.64 kB** |
+| Interaction   | Before                                                        | After                                                                                |
+| ------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Mouse move    | 0 cycles                                                      | 0 cycles                                                                             |
+| One keystroke | Whole app re-checked, 18 `getStats()` calls (180,000 loop runs) | `App`, `TodoPage`, `TodoInput` only. Stats and both lists **skipped**, 0 recalculations |
+| Toggle a task | Whole app re-checked, 18 `getStats()` calls (180,000 loop runs) | `TodoInput` **skipped**. Stats recalculated **once**, only the changed views update    |
 
-**Change detection** (dev server, `getStats()` calls counted in the console):
+Moving the mouse never triggered change detection, because nothing in the app listens for
+mouse events. The real cost was in keystrokes and clicks. Each cycle re-ran every template
+method call: `getStats()` was called 9 times per pass (dev mode runs a second checking pass),
+and each call looped 10,000 times. Now typing only touches the input's branch of the tree,
+and stats are recalculated only when the todo list itself changes.
 
-| Interaction             | CD cycles | `getStats()` calls     |
-| ----------------------- | --------- | ---------------------- |
-| Mouse move over the app | 0         | 0                      |
-| One keystroke in input  | 1         | 18 (180,000 loop runs) |
-| One click (Add/toggle)  | 1         | 18 (180,000 loop runs) |
+### Bundle size: before vs after
 
-Moving the mouse does not trigger change detection, because nothing in the app listens for
-mouse events. Every keystroke and click does. Each cycle re-runs every template method call:
-`getStats()` is called 9 times per pass (dev mode runs a second checking pass), and each call
-loops 10,000 times.
-
-**Problems found**
-
-- Default change detection, so every event re-checks the whole component tree.
-- Template calls methods (`getStats()`, `getProgressPercentage()`) that recompute on every cycle.
-- `*ngFor` with no `trackBy`. `trackByFn` exists but is unused and returns the whole object.
-- Untyped (`any`), mutable state (`todos.push`, in-place `completed` flip).
-- Manual `subscribe` / `unsubscribe`, and the simulated API call is not cached.
-- **XSS:** `bypassSecurityTrustHtml` puts the raw `<script>` from the "API" into the header,
-  and user input is rendered with `[innerHTML]`.
-- A single monolithic component holds the UI, state, data access and business logic.
-
-**How to profile:** open Chrome DevTools, go to **Performance**, click **Record**, type in the
-input and click a checkbox, then stop. Long `Function Call` / `zone` blocks under each event
-are the change detection cycles.
+| Chunk                | Before (raw / transfer) | After (raw / transfer)  |
+| -------------------- | ----------------------- | ----------------------- |
+| Initial total        | 294.45 kB / 80.64 kB    | **263.95 kB / 75.54 kB** |
+| `todo-page` (lazy)   | —                       | 7.56 kB / 2.37 kB       |
 
 ### Bundle analysis
 
 `npm run analyze` builds with source maps and opens a
 [source-map-explorer](https://github.com/danvk/source-map-explorer) treemap of every chunk.
 
-| Chunk                 | Size     | Contents                                                     |
-| --------------------- | -------- | ------------------------------------------------------------ |
-| shared (initial)      | 126.0 kB | `@angular/core` 105.1 kB, `rxjs` 18.5 kB, `tslib` 1.9 kB     |
-| main (initial)        | 85.5 kB  | `@angular/router` 64.0 kB, `platform-browser` 12.4 kB, `common` 6.8 kB, app 1.4 kB |
-| polyfills (initial)   | 33.8 kB  | `zone.js`                                                    |
-| `todo-page` (lazy)    | 7.6 kB   | app code: page, components, services                         |
+| Chunk               | Size     | Contents                                                                           |
+| ------------------- | -------- | ---------------------------------------------------------------------------------- |
+| shared (initial)    | 126.0 kB | `@angular/core` 105.1 kB, `rxjs` 18.5 kB, `tslib` 1.9 kB                           |
+| main (initial)      | 85.5 kB  | `@angular/router` 64.0 kB, `platform-browser` 12.4 kB, `common` 6.8 kB, app 1.4 kB |
+| polyfills (initial) | 33.8 kB  | `zone.js`                                                                          |
+| `todo-page` (lazy)  | 7.6 kB   | app code: page, components, services                                               |
 
 **Findings**
 
@@ -75,3 +95,42 @@ are the change detection cycles.
   the todo page out of the initial bundle.
 - **Next opportunity:** `zone.js` (33.8 kB). Every component is already OnPush and driven by
   signals, so the app could switch to `provideZonelessChangeDetection()` and drop the polyfill.
+
+### Profiler screenshots
+
+Chrome DevTools, **Performance** panel: click **Record**, type in the input and click a
+checkbox, then stop.
+
+| Before                                   | After                                  |
+| ---------------------------------------- | -------------------------------------- |
+| ![Before](docs/profiler-before.png)      | ![After](docs/profiler-after.png)      |
+
+## Security
+
+- **Vulnerability:** the legacy app passed "API" HTML through `bypassSecurityTrustHtml`, so a
+  `<script>` reached the DOM. It also rendered user input with `[innerHTML]`, which treats
+  user text as HTML.
+- **Welcome message:** it is meant to contain markup, so `WelcomeService` runs it through
+  `DomSanitizer.sanitize(SecurityContext.HTML, …)`. Scripts, event handlers and inline styles
+  are stripped before it reaches the template.
+- **Task descriptions:** they never need markup, so they render with `{{ }}` interpolation.
+  Angular escapes the text, so a payload such as `<img src=x onerror=alert(1)>` shows as plain
+  text. This is safer than sanitizing, because no user HTML is ever parsed.
+
+## Accessibility
+
+- The new-task input has a `<label>` and sits in a real `<form>`, so Enter and the button
+  both submit.
+- The page uses `<main>`, `<header>`, labelled `<section>`s, headings and `<ul>`/`<li>` lists.
+- Each Delete button names its task (`aria-label="Delete <task>"`). Each checkbox is
+  labelled by its task text.
+- The stats use a `<dl>` with `aria-live="polite"`, and the bar has `role="progressbar"` with
+  `aria-valuenow`.
+- Keyboard focus styles are visible, and some text colours were darkened for better
+  contrast.
+
+## Tests
+
+10 specs cover the service logic (stats, immutability, trimming), the welcome service (script
+stripped, request runs once for many subscribers), the list component (XSS-safe rendering,
+empty state, outputs) and the app shell.
