@@ -10,6 +10,7 @@ npm ci
 npm start        # dev server on http://localhost:4200
 npm run build    # production build
 npm test         # unit tests
+npm run analyze  # production build with source maps + source-map-explorer treemap
 ```
 
 ## Performance report
@@ -52,3 +53,25 @@ loops 10,000 times.
 **How to profile:** open Chrome DevTools, go to **Performance**, click **Record**, type in the
 input and click a checkbox, then stop. Long `Function Call` / `zone` blocks under each event
 are the change detection cycles.
+
+### Bundle analysis
+
+`npm run analyze` builds with source maps and opens a
+[source-map-explorer](https://github.com/danvk/source-map-explorer) treemap of every chunk.
+
+| Chunk                 | Size     | Contents                                                     |
+| --------------------- | -------- | ------------------------------------------------------------ |
+| shared (initial)      | 126.0 kB | `@angular/core` 105.1 kB, `rxjs` 18.5 kB, `tslib` 1.9 kB     |
+| main (initial)        | 85.5 kB  | `@angular/router` 64.0 kB, `platform-browser` 12.4 kB, `common` 6.8 kB, app 1.4 kB |
+| polyfills (initial)   | 33.8 kB  | `zone.js`                                                    |
+| `todo-page` (lazy)    | 7.6 kB   | app code: page, components, services                         |
+
+**Findings**
+
+- App code is only about 8.5 kB. Almost all of the bundle is the framework.
+- Removing `CommonModule` and `FormsModule` (replaced by built-in control flow and a plain
+  `<input>`) saved about 30 kB.
+- `@angular/router` is the largest optional cost (64 kB). It pays for lazy loading, which keeps
+  the todo page out of the initial bundle.
+- **Next opportunity:** `zone.js` (33.8 kB). Every component is already OnPush and driven by
+  signals, so the app could switch to `provideZonelessChangeDetection()` and drop the polyfill.
