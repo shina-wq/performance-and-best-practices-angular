@@ -1,0 +1,18 @@
+<form class="flex mb-8" (submit)="submit($event)">
+  <label for="new-task" class="sr-only">New task</label>
+  <input
+    id="new-task"
+    #input
+    [value]="description()"
+    (input)="description.set(input.value)"
+    placeholder="What needs to be done?"
+    autocomplete="off"
+    class="flex-grow p-3 border border-gray-300 rounded-l-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+  />
+  <button
+    type="submit"
+    class="px-5 py-3 bg-gray-800 text-white font-semibold rounded-r-lg hover:bg-black transition duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+  >
+    Add
+  </button>
+</form>

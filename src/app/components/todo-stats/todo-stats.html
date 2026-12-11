@@ -1,0 +1,39 @@
+<section
+  aria-label="Task statistics"
+  class="bg-white p-6 rounded-xl shadow-lg mb-8 border border-gray-200"
+>
+  <dl class="flex justify-around items-center text-center mb-4" aria-live="polite">
+    <div class="p-2 flex flex-col-reverse">
+      <dt class="text-sm text-gray-500">Total</dt>
+      <dd class="text-3xl font-bold text-gray-800">{{ stats().total }}</dd>
+    </div>
+    <div class="p-2 flex flex-col-reverse">
+      <dt class="text-sm text-gray-500">Completed</dt>
+      <dd class="text-3xl font-bold text-green-700">{{ stats().completed }}</dd>
+    </div>
+    <div class="p-2 flex flex-col-reverse">
+      <dt class="text-sm text-gray-500">Pending</dt>
+      <dd class="text-3xl font-bold text-red-600">{{ stats().pending }}</dd>
+    </div>
+  </dl>
+
+  <div class="mt-4">
+    <div class="flex justify-between items-center mb-1">
+      <span id="progress-label" class="text-sm font-medium text-gray-700">Progress</span>
+      <span class="text-sm font-semibold text-gray-700">{{ progress() }}%</span>
+    </div>
+    <div
+      role="progressbar"
+      aria-labelledby="progress-label"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      [attr.aria-valuenow]="progress()"
+      class="w-full bg-gray-200 rounded-full h-2.5"
+    >
+      <div
+        class="bg-indigo-600 h-2.5 rounded-full transition-all duration-300"
+        [style.width.%]="progress()"
+      ></div>
+    </div>
+  </div>
+</section>

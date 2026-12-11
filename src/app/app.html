@@ -1,0 +1,26 @@
+<main class="max-w-xl mx-auto p-4 bg-gray-50 min-h-screen">
+  <header class="text-center mb-8">
+    <h1 class="text-3xl font-extrabold text-gray-800" [innerHTML]="welcomeMessage"></h1>
+    <p class="text-gray-600 mt-1">A legacy app built for refactoring practice</p>
+  </header>
+
+  <app-todo-input (add)="add($event)" />
+
+  <app-todo-stats [stats]="stats()" [progress]="progress()" />
+
+  <app-todo-list
+    heading="Active"
+    emptyMessage="All caught up!"
+    [todos]="activeTodos()"
+    (toggle)="toggle($event)"
+    (remove)="remove($event)"
+  />
+
+  <app-todo-list
+    heading="Completed"
+    emptyMessage="No completed tasks yet."
+    [todos]="completedTodos()"
+    (toggle)="toggle($event)"
+    (remove)="remove($event)"
+  />
+</main>
