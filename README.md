@@ -1,59 +1,54 @@
-# PerformanceAndBestPracticesAngular
+# Performance & Best Practices: Angular To-Do
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 20.3.5.
+A legacy, monolithic Angular to-do app, refactored step by step to meet modern Angular
+performance, architecture, security and accessibility standards.
 
-## Development server
-
-To start a local development server, run:
-
-```bash
-ng serve
-```
-
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+## Getting started
 
 ```bash
-ng generate component component-name
+npm ci
+npm start        # dev server on http://localhost:4200
+npm run build    # production build
+npm test         # unit tests
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+## Performance report
 
-```bash
-ng generate --help
-```
+### Baseline (legacy app)
 
-## Building
+**Bundle size** (`ng build`, production):
 
-To build the project run:
+| Chunk     | Raw       | Transfer |
+| --------- | --------- | -------- |
+| main      | 247.10 kB | 66.45 kB |
+| polyfills | 34.59 kB  | 11.33 kB |
+| styles    | 12.76 kB  | 2.85 kB  |
+| **Total** | **294.45 kB** | **80.64 kB** |
 
-```bash
-ng build
-```
+**Change detection** (dev server, `getStats()` calls counted in the console):
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+| Interaction             | CD cycles | `getStats()` calls     |
+| ----------------------- | --------- | ---------------------- |
+| Mouse move over the app | 0         | 0                      |
+| One keystroke in input  | 1         | 18 (180,000 loop runs) |
+| One click (Add/toggle)  | 1         | 18 (180,000 loop runs) |
 
-## Running unit tests
+Moving the mouse does not trigger change detection, because nothing in the app listens for
+mouse events. Every keystroke and click does. Each cycle re-runs every template method call:
+`getStats()` is called 9 times per pass (dev mode runs a second checking pass), and each call
+loops 10,000 times.
 
-To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
+**Problems found**
 
-```bash
-ng test
-```
+- Default change detection, so every event re-checks the whole component tree.
+- Template calls methods (`getStats()`, `getProgressPercentage()`) that recompute on every cycle.
+- `*ngFor` with no `trackBy`. `trackByFn` exists but is unused and returns the whole object.
+- Untyped (`any`), mutable state (`todos.push`, in-place `completed` flip).
+- Manual `subscribe` / `unsubscribe`, and the simulated API call is not cached.
+- **XSS:** `bypassSecurityTrustHtml` puts the raw `<script>` from the "API" into the header,
+  and user input is rendered with `[innerHTML]`.
+- A single monolithic component holds the UI, state, data access and business logic.
 
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+**How to profile:** open Chrome DevTools, go to **Performance**, click **Record**, type in the
+input and click a checkbox, then stop. Long `Function Call` / `zone` blocks under each event
+are the change detection cycles.
